@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Otonom AI Test & Chat</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; background: #0f1115; color: #e6edf3; }
+    .card { border: 1px solid #30363d; border-radius: 10px; padding: 16px; margin-bottom: 16px; background: #161b22; }
+    h2, h3 { margin-top: 0; }
+    #log { height: 220px; overflow-y: auto; border: 1px solid #30363d; padding: 10px; border-radius: 8px; margin-bottom: 10px; background: #0d1117; }
+    .user { color: #58a6ff; margin: 6px 0; }
+    .bot { color: #3fb950; margin: 6px 0; }
+    input, button { padding: 10px 12px; border-radius: 6px; border: 1px solid #30363d; background: #21262d; color: #fff; }
+    button { cursor: pointer; background: #238636; border-color: #2ea043; font-weight: bold; }
+    pre { background: #0d1117; padding: 12px; border-radius: 8px; overflow-x: auto; border: 1px solid #30363d; }
+  </style>
+</head>
+<body>
+  <h2>Otonom AI Repo — Chat & Test Alanı</h2>
+
+  <div class="card">
+    <h3>1. Chat & Test Notları</h3>
+    <div id="log"></div>
+    <input id="inp" type="text" placeholder="Bir test komutu veya görev fikri yaz..." style="width: 75%;" />
+    <button onclick="gonder()">Gönder</button>
+  </div>
+
+  <div class="card">
+    <h3>2. Eklenen Araçlar ve Son Çıktı (tools.json)</h3>
+    <button onclick="yukle()" style="margin-bottom: 10px;">Yenile</button>
+    <pre id="toolsView">Yükleniyor...</pre>
+  </div>
+
+  <script>
+    const log = document.getElementById("log");
+    const inp = document.getElementById("inp");
+    const toolsView = document.getElementById("toolsView");
+
+    function yaz(kim, metin, sinif) {
+      const d = document.createElement("div");
+      d.className = sinif;
+      d.textContent = kim + ": " + metin;
+      log.appendChild(d);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function gonder() {
+      const v = inp.value.trim();
+      if (!v) return;
+      yaz("Sen", v, "user");
+      yaz("Sistem", "Not alındı. Python tarafı yeni aracı repoya gönderdiğinde aşağıda görünecek.", "bot");
+      inp.value = "";
+    }
+
+    async function yukle() {
+      try {
+        const r = await fetch("./tools.json?t=" + Date.now());
+        if (!r.ok) throw new Error("Henüz tools.json oluşturulmadı.");
+        const j = await r.json();
+        toolsView.textContent = JSON.stringify(j, null, 2);
+      } catch (e) {
+        toolsView.textContent = JSON.stringify({
+          durum: "Bekleniyor (Python kodunu çalıştırdığında burası dolacak)",
+          araclar: []
+        }, null, 2);
+      }
+    }
+
+    yaz("Sistem", "GitHub Pages arayüzü hazır.", "bot");
+    yukle();
+  </script>
+</body>
+</html>
