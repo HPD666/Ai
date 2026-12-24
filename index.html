@@ -1,95 +1,275 @@
-name: Kendini Gelistiren Akis
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Chat & Eklenti Paneli</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0b0d10;
+      color: #e6edf3;
+      display: grid;
+      grid-template-columns: 1fr 330px;
+      height: 100vh;
+    }
+    @media (max-width: 860px) {
+      body { grid-template-columns: 1fr; height: auto; min-height: 100vh; }
+      aside { border-left: none !important; border-top: 1px solid #262c36; }
+    }
+    main {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      max-width: 960px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    header {
+      padding: 14px 20px;
+      border-bottom: 1px solid #262c36;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: #11151c;
+    }
+    .badge {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #172a24;
+      color: #5eead4;
+      border: 1px solid #26493e;
+    }
+    #chat {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .bubble {
+      max-width: 82%;
+      padding: 12px 15px;
+      border-radius: 12px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      font-size: 14px;
+    }
+    .user {
+      align-self: flex-end;
+      background: #1f4b82;
+      color: #fff;
+    }
+    .ai {
+      align-self: flex-start;
+      background: #161b22;
+      border: 1px solid #262c36;
+      color: #e6edf3;
+    }
+    .composer {
+      padding: 14px 20px;
+      border-top: 1px solid #262c36;
+      background: #11151c;
+      display: flex;
+      gap: 10px;
+    }
+    textarea {
+      flex: 1;
+      resize: none;
+      height: 48px;
+      max-height: 140px;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #30363d;
+      background: #0b0d10;
+      color: #fff;
+      font-family: inherit;
+      font-size: 14px;
+    }
+    button {
+      padding: 0 16px;
+      border-radius: 10px;
+      border: 1px solid #2ea043;
+      background: #238636;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #2ea043; }
+    .btn-sec {
+      padding: 6px 10px;
+      font-size: 12px;
+      background: #21262d;
+      border-color: #30363d;
+      margin-bottom: 10px;
+    }
+    aside {
+      border-left: 1px solid #262c36;
+      background: #11151c;
+      padding: 16px;
+      overflow-y: auto;
+    }
+    aside h3 { margin: 0 0 10px; font-size: 15px; }
+    .plugin-item {
+      border: 1px solid #262c36;
+      background: #0b0d10;
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
+    pre {
+      background: #0b0d10;
+      border: 1px solid #262c36;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      overflow-x: auto;
+      color: #9ba3b0;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <strong>AI Chat</strong>
+      <span id="statusBadge" class="badge">Başlatılıyor...</span>
+    </header>
+    <div id="chat"></div>
+    <div class="composer">
+      <textarea id="msgInput" placeholder="Mesaj yaz veya 'eklentiler' de..."></textarea>
+      <button onclick="sendMsg()">Gönder</button>
+    </div>
+  </main>
 
-on:
-  schedule:
-    - cron: "0 */6 * * *"
-  workflow_dispatch:
+  <aside>
+    <h3>Eklenen Eklentiler & Durum</h3>
+    <button class="btn-sec" onclick="refreshState()">Yenile</button>
+    <div id="pluginList">Yükleniyor...</div>
+    <pre id="rawState"></pre>
+  </aside>
 
-permissions:
-  contents: write
+  <script type="module">
+    const chatEl = document.getElementById("chat");
+    const inputEl = document.getElementById("msgInput");
+    const badgeEl = document.getElementById("statusBadge");
+    const pluginListEl = document.getElementById("pluginList");
+    const rawStateEl = document.getElementById("rawState");
 
-jobs:
-  gelistir:
-    runs-on: ubuntu-latest
-    steps:
-      - name: REPOyu cek
-        uses: actions/checkout@v4
+    let engine = null;
+    let stateData = { surum: 0, eklentiler: [], son_test: "" };
+    const history = [
+      { role: "system", content: "Kısa, net ve yardımcı bir asistansın." }
+    ];
 
-      - name: Python kur
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
+    function appendMsg(text, role) {
+      const div = document.createElement("div");
+      div.className = "bubble " + role;
+      div.textContent = text;
+      chatEl.appendChild(div);
+      chatEl.scrollTop = chatEl.scrollHeight;
+      return div;
+    }
 
-      - name: Yeni eklenti ve kod uretip test et
-        run: |
-          python - << 'EOF'
-          import json, os, subprocess
-          from datetime import datetime, timezone
+    function renderPlugins(data) {
+      const list = Array.isArray(data.eklentiler) ? data.eklentiler : [];
+      if (!list.length) {
+        pluginListEl.innerHTML = "<div class='plugin-item'>Henüz eklenti yok. Actions çalıştıkça eklenecek.</div>";
+        return;
+      }
+      pluginListEl.innerHTML = list.slice().reverse().map(item => `
+        <div class="plugin-item">
+          <strong>v${item.surum} - ${item.ad}</strong><br/>
+          <span>${item.cikti || item.ozet || ""}</span>
+        </div>
+      `).join("");
+    }
 
-          os.makedirs("plugins", exist_ok=True)
-          state_file = "state.json"
+    window.refreshState = async function () {
+      try {
+        const res = await fetch("./state.json?t=" + Date.now());
+        if (!res.ok) throw new Error("state.json henüz oluşmadı");
+        stateData = await res.json();
+        renderPlugins(stateData);
+        rawStateEl.textContent = JSON.stringify(stateData, null, 2);
+      } catch (e) {
+        renderPlugins({ eklentiler: [] });
+        rawStateEl.textContent = "state.json henüz oluşturulmadı.";
+      }
+    };
 
-          if os.path.exists(state_file):
-              with open(state_file, "r", encoding="utf-8") as f:
-                  state = json.load(f)
-          else:
-              state = {
-                  "surum": 0,
-                  "eklentiler": [],
-                  "son_test": "",
-                  "son_guncelleme": ""
-              }
-
-          state["surum"] += 1
-          s = state["surum"]
-          plugin_name = f"eklenti_{s}.py"
-          plugin_path = os.path.join("plugins", plugin_name)
-
-          prev_calls = ""
-          if s > 1:
-              prev_calls = (
-                  f"    onceki = 'plugins/eklenti_{s-1}.py'\n"
-                  f"    print('Onceki eklenti kontrolu:', onceki)\n"
-              )
-
-          code = (
-              f"def calistir(girdi='test'):\n"
-              f"{prev_calls}"
-              f"    return f'Eklenti #{s} calisti | girdi={{girdi}}'\n\n"
-              f"if __name__ == '__main__':\n"
-              f"    print(calistir('otomatik-test'))\n"
-          )
-
-          with open(plugin_path, "w", encoding="utf-8") as f:
-              f.write(code)
-
-          res = subprocess.run(["python", plugin_path], capture_output=True, text=True, timeout=15)
-          if res.returncode != 0:
-              raise RuntimeError(f"Test hatasi ({plugin_name}): {res.stderr}")
-
-          now_str = datetime.now(timezone.utc).isoformat()
-          eklenti_kaydi = {
-              "ad": plugin_name,
-              "surum": s,
-              "ozet": f"Zincirleme eklenti #{s}",
-              "cikti": res.stdout.strip(),
-              "zaman": now_str
+    async function initBrowserAI() {
+      try {
+        const webllm = await import("https://esm.run/@mlc-ai/web-llm");
+        badgeEl.textContent = "Tarayıcı AI yükleniyor...";
+        engine = await webllm.CreateMLCEngine("Qwen2.5-0.5B-Instruct-q4f16_1-MLC", {
+          initProgressCallback: (p) => {
+            badgeEl.textContent = p.text || "Model yükleniyor...";
           }
+        });
+        badgeEl.textContent = "Tarayıcı AI Hazır (API Yok)";
+      } catch {
+        badgeEl.textContent = "Yerel Mod (API Yok)";
+      }
+    }
 
-          state["eklentiler"].append(eklenti_kaydi)
-          state["son_test"] = res.stdout.strip()
-          state["son_guncelleme"] = now_str
+    function localReply(text) {
+      const count = Array.isArray(stateData.eklentiler) ? data.eklentiler.length : 0;
+      if (text.toLowerCase().includes("eklenti") || text.toLowerCase().includes("durum")) {
+        return `Şu ana kadar ${count} eklenti üretildi (Sürüm: v${stateData.surum || 0}). Son test: ${stateData.son_test || "yok"}.`;
+      }
+      return `Mesajın alındı: "${text}".\nKayıtlı eklenti sayısı: ${count} | Sürüm: v${stateData.surum || 0}.`;
+    }
 
-          with open(state_file, "w", encoding="utf-8") as f:
-              json.dump(state, f, ensure_ascii=False, indent=2)
+    window.sendMsg = async function () {
+      const text = inputEl.value.trim();
+      if (!text) return;
+      inputEl.value = "";
+      appendMsg(text, "user");
+      history.push({ role: "user", content: text });
 
-          print("Basarili:", res.stdout.strip())
-          EOF
+      const aiDiv = appendMsg("Yanıt hazırlanıyor...", "ai");
+      try {
+        if (engine) {
+          let out = "";
+          const stream = await engine.chat.completions.create({
+            messages: history,
+            stream: true,
+            temperature: 0.7
+          });
+          for await (const chunk of stream) {
+            out += chunk.choices[0]?.delta?.content || "";
+            aiDiv.textContent = out || "...";
+            chatEl.scrollTop = chatEl.scrollHeight;
+          }
+          history.push({ role: "assistant", content: out });
+        } else {
+          const reply = localReply(text);
+          aiDiv.textContent = reply;
+          history.push({ role: "assistant", content: reply });
+        }
+      } catch {
+        const reply = localReply(text);
+        aiDiv.textContent = reply;
+      }
+    };
 
-      - name: Degisiklikleri REPOya pushla
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add .
-          git diff --staged --quiet || git commit -m "Otomatik eklenti ve kod guncellemesi"
-          git push
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        window.sendMsg();
+      }
+    });
+
+    appendMsg("Hazır. Sol tarafta sohbet edebilir, sağ tarafta REPOya eklenen yeni eklentileri görebilirsin.", "ai");
+    refreshState();
+    initBrowserAI();
+    setInterval(refreshState, 20000);
+  </script>
+</body>
+</html>
