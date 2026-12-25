@@ -1,5 +1,5 @@
 {
-  "surum": 3,
+  "surum": 4,
   "eklentiler": [
     {
       "ad": "eklenti_1.py",
@@ -21,8 +21,15 @@
       "ozet": "Zincirleme eklenti #3",
       "cikti": "Onceki eklenti kontrolu: plugins/eklenti_2.py\nEklenti #3 calisti | girdi=otomatik-test",
       "zaman": "2026-12-25T13:27:50.571368+00:00"
+    },
+    {
+      "ad": "eklenti_4.py",
+      "surum": 4,
+      "ozet": "Zincirleme eklenti #4",
+      "cikti": "Onceki eklenti kontrolu: plugins/eklenti_3.py\nEklenti #4 calisti | girdi=otomatik-test",
+      "zaman": "2026-12-25T22:40:21.234183+00:00"
     }
   ],
-  "son_test": "Onceki eklenti kontrolu: plugins/eklenti_2.py\nEklenti #3 calisti | girdi=otomatik-test",
-  "son_guncelleme": "2026-12-25T13:27:50.571368+00:00"
+  "son_test": "Onceki eklenti kontrolu: plugins/eklenti_3.py\nEklenti #4 calisti | girdi=otomatik-test",
+  "son_guncelleme": "2026-12-25T22:40:21.234183+00:00"
 }
